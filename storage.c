@@ -146,9 +146,6 @@ static int compute_file_sha256(const char *path, char out_hex[SHA256_HEX_LEN + 1
 }
 
 int storage_send_file_info(const ServerConfig *cfg, const char *filename, int fd) {
-    if (!is_safe_filename(filename)) {
-        return storage_send_str(fd, "ERR INVALID_FILENAME\n");
-    }
 
     char path[512];
     struct stat st;

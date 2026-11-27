@@ -53,6 +53,39 @@ static int read_line(LineReader *r, char *out, size_t out_size) {
     }
 }
 
+int parse_line(const char *line, char *cmd, size_t cmd_size, char *param, size_t param_size) {
+    cmd[0] = '\0';
+    param[0] = '\0';
+
+    // 1. Skip leading whitespace
+    const char *p = line + strspn(line, " \t\r\n");
+    if (*p == '\0') {
+        return 0; // Empty or whitespace-only line
+    }
+
+    // 2. Extract first word (cmd)
+    size_t cmd_len = strcspn(p, " \t\r\n");
+    size_t copy_cmd = (cmd_len < cmd_size - 1) ? cmd_len : cmd_size - 1;
+    memcpy(cmd, p, copy_cmd);
+    cmd[copy_cmd] = '\0';
+
+    // 3. Advance past the entire first word and any spaces/tabs after it
+    p += cmd_len;
+    p += strspn(p, " \t");
+
+    // 4. Copy everything else up to newline into param
+    size_t param_len = strcspn(p, "\r\n");
+    if (param_len == 0) {
+        return 1; // Only cmd was found
+    }
+
+    size_t copy_param = (param_len < param_size - 1) ? param_len : param_size - 1;
+    memcpy(param, p, copy_param);
+    param[copy_param] = '\0';
+
+    return 2; // Both cmd and param were found
+}
+
 static void *client_thread(void *arg) {
     ClientArgs *ca = (ClientArgs *)arg;
     int fd = ca->fd;
@@ -80,7 +113,7 @@ static void *client_thread(void *arg) {
 
         char cmd[16] = {0};
         char param[128] = {0};
-        int parts = sscanf(line, "%15s %127s", cmd, param);
+        int parts = parse_line(line, cmd, 16, param, 128);
         if (parts < 1) {
             continue;
         }
