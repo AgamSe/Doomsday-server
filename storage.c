@@ -1,5 +1,6 @@
 // storage.c
 #include "storage.h"
+#include "crypto_utils.h"
 
 #include <ctype.h>
 #include <dirent.h>
@@ -122,4 +123,64 @@ int storage_send_file(const ServerConfig *cfg, UserRole role, const char *filena
     }
 
     return storage_send_str(fd, "ERR NOT_FOUND\n");
+}
+
+static int compute_file_sha256(const char *path, char out_hex[SHA256_HEX_LEN + 1]) {
+    char cmd[600];
+    int n = snprintf(cmd, sizeof(cmd), "sha256sum %s", path);
+    if (n < 0 || (size_t)n >= sizeof(cmd)) {
+        return -1;
+    }
+
+    FILE *fp = popen(cmd, "r");
+    if (!fp) {
+        return -1;
+    }
+
+    int matched = fscanf(fp, "%64s", out_hex);
+    int status = pclose(fp);
+    if (matched != 1 || status != 0 || strlen(out_hex) != SHA256_HEX_LEN) {
+        return -1;
+    }
+    return 0;
+}
+
+int storage_send_file_info(const ServerConfig *cfg, const char *filename, int fd) {
+    if (!is_safe_filename(filename)) {
+        return storage_send_str(fd, "ERR INVALID_FILENAME\n");
+    }
+
+    char path[512];
+    struct stat st;
+    const char *privilege = NULL;
+
+    int n = snprintf(path, sizeof(path), "%s/%s", cfg->public_dir, filename);
+    if (n > 0 && (size_t)n < sizeof(path)) {
+        privilege = "PUBLIC";
+    } else {
+        n = snprintf(path, sizeof(path), "%s/%s", cfg->admin_dir, filename);
+        if (n > 0 && (size_t)n < sizeof(path)) {
+            privilege = "ADMIN";
+        }
+    }
+
+    if (!privilege) {
+        return storage_send_str(fd, "ERR NOT_FOUND\n");
+    }
+
+    char hash[SHA256_HEX_LEN + 1] = {0};
+    if (compute_file_sha256(path, hash) != 0) {
+        return storage_send_str(fd, "ERR HASH_FAILED\n");
+    }
+
+    long long size_kb = ((long long)st.st_size + 1023) / 1024;
+    char resp[256];
+    int rn = snprintf(resp, sizeof(resp),
+                      "OK INFO\nPRIVILEGE %s\nSIZE %lld KB\nSHA256 %s\nEND\n",
+                      privilege, size_kb, hash);
+    if (rn < 0 || (size_t)rn >= sizeof(resp)) {
+        return storage_send_str(fd, "ERR INTERNAL\n");
+    }
+
+    return storage_send_all(fd, resp, (size_t)rn);
 }

@@ -66,7 +66,7 @@ static void *client_thread(void *arg) {
     char session_token[USER_TOKEN_LEN + 1] = {0};
     LineReader reader = { .fd = fd, .pos = 0, .len = 0 };
 
-    storage_send_str(fd, "WELCOME LabServer v1.0 (commands: CHALLENGE, LOGIN, ADMIN, LIST, GET, QUIT)\n");
+    storage_send_str(fd, "WELCOME LabServer v1.0 (commands: CHALLENGE, LOGIN, ADMIN, LIST, GET, INFO, QUIT)\n");
 
     char line[256];
     while (1) {
@@ -131,6 +131,14 @@ static void *client_thread(void *arg) {
                 storage_send_str(fd, "ERR LOGIN_REQUIRED\n");
             } else {
                 storage_send_file(cfg, role, param, fd);
+            }
+        } else if (strcmp(cmd, "INFO") == 0 && parts == 2) {
+            if (role < ROLE_USER) {
+                storage_send_str(fd, "ERR LOGIN_REQUIRED\n");
+            } else if (role < ROLE_ADMIN) {
+                storage_send_str(fd, "ERR ACCESS_DENIED\n");
+            } else {
+                storage_send_file_info(cfg, param, fd);
             }
         } else if (strcmp(cmd, "QUIT") == 0) {
             storage_send_str(fd, "OK BYE\n");
